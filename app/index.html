@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>All QR Code</title>
+<meta name="theme-color" content="#ffd43b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>body{margin:0;background:#ffd43b;color:#141414;font:800 20px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}</style>
+</head>
+<body>
+<div id="msg">All QR Code<br><small>caricamento…</small></div>
+<script>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+(async()=>{
+  const U='https://raw.githubusercontent.com/blazepandastico-tech/roblox-studio/main/app/app.html';
+  let h=null;
+  try{const c=new AbortController();setTimeout(()=>c.abort(),8000);const r=await fetch(U+'?t='+Date.now(),{cache:'no-store',signal:c.signal});if(r.ok){h=await r.text();try{localStorage.setItem('allqr_app_html',h)}catch(e){}}}catch(e){}
+  if(!h){try{h=localStorage.getItem('allqr_app_html')}catch(e){}}
+  if(!h){document.getElementById('msg').textContent='Per il primo avvio serve internet. Riprova tra poco.';return}
+  document.open();document.write(h);document.close();
+})();
+</script>
+</body>
+</html>
