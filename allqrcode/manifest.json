@@ -3,7 +3,7 @@
   "short_name": "All QR",
   "description": "Scansiona e colleziona tutti i QR code che trovi.",
   "lang": "it",
-  "start_url": "./",
+  "start_url": "index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
