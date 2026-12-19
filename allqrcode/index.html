@@ -217,9 +217,20 @@ nav button.on{background:var(--bg);color:var(--ink)}
 </style>
 <div class="cam hide" id="camView"><video id="vid" playsinline muted></video><div class="vf2"></div><div class="laser"></div><p id="camMsg">Inquadra un QR code</p>
 <div class="bar"><button id="camPhoto">Usa una foto</button><button id="camClose" class="prim">Chiudi</button></div></div>
+<style>
+.real{background:#fff;border:3px solid var(--line);border-radius:22px;padding:14px;margin:14px 0;text-align:center;color:#141414}
+.real canvas{width:min(100%,280px);height:auto;image-rendering:pixelated;display:block;margin:0 auto}
+.real b{display:block;margin-bottom:8px}
+.full{position:fixed;inset:0;background:#fff;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;color:#141414;text-align:center}
+.full canvas{width:min(88vw,70vh);height:auto;image-rendering:pixelated}
+.full b{font-size:22px}
+.wifi{background:var(--soft);border-radius:14px;padding:12px;margin:10px 0;font-weight:800;text-align:left;overflow-wrap:anywhere}
+</style>
+<div class="full hide" id="full"><b id="fullName"></b><div id="fullQr"></div><span>Tocca lo schermo per chiudere</span></div>
 <div class="ov hide" id="ov"><div class="sheet" id="sheet"></div></div>
 <div class="toast hide" id="toast"></div>
 
+<script src="qrlib.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <script>
 {
@@ -454,11 +465,21 @@ function detail(id){
    <span class="rar" style="background:${r.c};display:inline-block">${r.n}</span>
    <div style="color:var(--mute);font-weight:700;margin-top:6px">${esc(it.kind)} · trovato il ${d.toLocaleDateString('it-IT')} · ${it.count||1} ${(it.count||1)===1?'cattura':'catture'}</div>
    ${contentBlock(it)}</div>
+   <div class="real"><b>Il tuo QR code, pronto da usare</b><div id="realQr"></div>
+   ${it.cat==='wifi'?`<div class="wifi">Rete: ${esc(wifiOf(it.content).s)}<br>Password: <span id="pw">••••••••</span></div><div class="row"><button id="pwShow">Mostra password</button><button id="pwCopy">Copia password</button></div>`:''}
+   <div class="row"><button class="prim" id="qSave">Salva nel telefono</button><button id="qFull">Schermo intero</button></div>
+   ${navigator.share?'<div class="row"><button id="qShare">Condividi</button></div>':''}</div>
    <div class="lbl">Nome</div><input id="dName" maxlength="40" value="${esc(it.name)}">
    <div class="lbl">Sezione</div><select id="dCat">${catOptions(it.cat)}</select>
    <div class="lbl">Dove l'hai trovato</div><input id="dNote" maxlength="80" value="${esc(it.note||'')}">
    <div class="row"><button class="prim" id="dSave">Salva</button><button id="dClose">Chiudi</button></div>
    <div class="row"><button id="dDel">Togli dalla collezione</button></div>`);
+  try{$('realQr').appendChild(qrCanvas(it.content,8))}catch(e){$('realQr').textContent='Questo codice è troppo lungo per essere ridisegnato.';['qSave','qFull','qShare'].forEach(i=>$(i)?.remove())}
+  if($('qSave'))$('qSave').onclick=()=>saveQr(items[id]);
+  if($('qFull'))$('qFull').onclick=()=>showFull(items[id]);
+  if($('qShare'))$('qShare').onclick=()=>shareQr(items[id]);
+  if($('pwShow'))$('pwShow').onclick=()=>{$('pw').textContent=wifiOf(it.content).p||'(nessuna)'};
+  if($('pwCopy'))$('pwCopy').onclick=async()=>{try{await navigator.clipboard.writeText(wifiOf(it.content).p);toast('Password copiata!')}catch(e){toast('Non riesco a copiare')}};
   $('dSave').onclick=async()=>{await putItem({...items[id],name:$('dName').value.trim()||it.name,cat:$('dCat').value,note:$('dNote').value.trim()});closeSheet();toast('Salvato')};
   $('dClose').onclick=closeSheet;
   $('dDel').onclick=()=>{const b=$('dDel');if(b.dataset.c){delItem(id);closeSheet();toast('Codice tolto')}else{b.dataset.c=1;b.textContent='Tocca di nuovo per confermare'}};
@@ -472,6 +493,26 @@ function renameCat(id){
   $('cClose').onclick=closeSheet;
 }
 
+function qrCanvas(text,cell=10){
+  const q=new QRLib.QRCode(-1,QRLib.L.M);q.addData(unescape(encodeURIComponent(text)));q.make();
+  const n=q.getModuleCount(),m=4,c=document.createElement('canvas');c.width=c.height=(n+m*2)*cell;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))g.fillRect((k+m)*cell,(r+m)*cell,cell,cell);
+  return c;
+}
+const fileName=it=>('QR '+it.name).replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,50)+'.png';
+function qrBlob(it){return new Promise(res=>qrCanvas(it.content,16).toBlob(res,'image/png'))}
+async function saveQr(it){
+  const b=await qrBlob(it);const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=fileName(it);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+  toast('QR code salvato nei Download del telefono!');
+}
+async function shareQr(it){
+  try{const b=await qrBlob(it);const f=new File([b],fileName(it),{type:'image/png'});
+    if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:it.name});else saveQr(it)}catch(e){}
+}
+function showFull(it){$('fullName').textContent=it.name;$('fullQr').innerHTML='';$('fullQr').appendChild(qrCanvas(it.content,12));$('full').classList.remove('hide');try{$('full').requestFullscreen?.()}catch(e){}}
+$('full').onclick=()=>{$('full').classList.add('hide');try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
+const wifiOf=t=>({s:/S:((?:\\.|[^;])*)/i.exec(t)?.[1]?.replace(/\\(.)/g,'$1')||'',p:/P:((?:\\.|[^;])*)/i.exec(t)?.[1]?.replace(/\\(.)/g,'$1')||''});
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(tt);tt=setTimeout(()=>t.classList.add('hide'),2200)}
 function status(m){$('status').textContent=m}
 function show(t){tab=t;document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));scrollTo(0,0)}
